@@ -19,6 +19,8 @@ from langchain_context import (
     ContextScrape,
     ContextSearch,
     ContextSubmitBatch,
+    ContextWebCrawl,
+    ContextWebScrapeHtml,
 )
 from langchain_context._client import ContextClient
 from langchain_context._spec import endpoint_registry, endpoint_spec
@@ -478,15 +480,238 @@ async def test_async_tool_invocation() -> None:
     assert observed_request.method == "POST"
 
 
-def test_configuration_is_resolved_at_invocation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("CONTEXT_API_KEY", raising=False)
-    tool = ContextSearch()
+KEYLESS_ENDPOINTS = {"web-search", "web-scrape-markdown", "web-scrape-html"}
 
-    with pytest.raises(ContextConfigurationError, match="CONTEXT_API_KEY"):
-        tool.invoke({"query": "Context.dev"})
+
+@pytest.fixture
+def no_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CONTEXT_DEV_API_KEY", raising=False)
+    monkeypatch.delenv("CONTEXT_API_KEY", raising=False)
+
+
+def _recording_client(
+    observed: list[httpx.Request],
+    response_json: Any,
+    status_code: int = 200,
+) -> ContextClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request)
+        return httpx.Response(status_code, json=response_json)
+
+    return ContextClient.create(
+        api_base="https://example.test/v1",
+        sync_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+
+def _unified_scrape_response(**outputs: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "url": "https://example.com/",
+        **outputs,
+        "metadata": {"title": "Example Domain"},
+        "cache_metadata": {"status": "miss", "age_ms": 0},
+        "isPartial": False,
+        "key_metadata": {"credits_consumed": 0},
+        "request_id": "req_keyless",
+    }
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_configuration_is_resolved_at_invocation() -> None:
+    tool = ContextWebCrawl()
+
+    with pytest.raises(ContextConfigurationError, match=r"https://www\.context\.dev/signup"):
+        tool.invoke({"url": "https://context.dev"})
+
+
+@pytest.mark.usefixtures("no_api_key")
+@pytest.mark.parametrize(
+    "tool_type",
+    [tool for tool in ALL_CONTEXT_TOOL_TYPES if tool.endpoint_name not in KEYLESS_ENDPOINTS],
+)
+def test_tools_that_need_a_key_fail_clearly_without_sending(tool_type: type[Any]) -> None:
+    observed: list[httpx.Request] = []
+    tool = tool_type(context_client=_recording_client(observed, {"ok": True}))
+
+    with pytest.raises(ContextConfigurationError) as error:
+        tool.invoke(_minimal_arguments(tool.tool_call_schema))
+
+    assert str(error.value).startswith(f"{tool.name} needs a Context.dev API key.")
+    assert "CONTEXT_DEV_API_KEY" in str(error.value)
+    assert observed == []
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_keyless_search_sends_no_authorization_header() -> None:
+    observed: list[httpx.Request] = []
+    client = _recording_client(observed, {"results": [{"title": "Context.dev"}]})
+
+    result = ContextSearch(context_client=client).invoke({"query": "Context.dev"})
+
+    assert result == {"results": [{"title": "Context.dev"}]}
+    assert client.api_key is None
+    assert len(observed) == 1
+    assert observed[0].method == "POST"
+    assert observed[0].url == "https://example.test/v1/web/search"
+    assert "Authorization" not in observed[0].headers
+    assert json.loads(observed[0].content) == {"query": "Context.dev"}
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_keyless_scrape_uses_the_unified_scrape_endpoint() -> None:
+    observed: list[httpx.Request] = []
+    client = _recording_client(
+        observed,
+        _unified_scrape_response(
+            markdown={"requested": True, "success": True, "data": "# Example Domain"}
+        ),
+    )
+
+    result = ContextScrape(context_client=client).invoke({"url": "https://example.com"})
+
+    assert len(observed) == 1
+    assert observed[0].method == "POST"
+    assert observed[0].url == "https://example.test/v1/web/scrape"
+    assert "Authorization" not in observed[0].headers
+    assert json.loads(observed[0].content) == {
+        "url": "https://example.com",
+        "formats": {"markdown": True},
+    }
+    assert result == {
+        "success": True,
+        "url": "https://example.com/",
+        "markdown": "# Example Domain",
+        "metadata": {"title": "Example Domain"},
+        "cache_metadata": {"status": "miss", "age_ms": 0},
+    }
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_keyless_scrape_maps_basic_options() -> None:
+    observed: list[httpx.Request] = []
+    client = _recording_client(
+        observed,
+        _unified_scrape_response(
+            markdown={"requested": True, "success": True, "data": "body"},
+            html={"requested": True, "success": True, "data": "<main>body</main>"},
+        ),
+    )
+
+    result = ContextScrape(context_client=client).invoke(
+        {
+            "url": "https://example.com",
+            "useMainContentOnly": True,
+            "includeSelectors": ["main"],
+            "excludeSelectors": ["nav"],
+            "includeLinks": False,
+            "includeHTML": True,
+            "shortenBase64Images": True,
+            "maxAgeMs": 86400000,
+        }
+    )
+
+    assert json.loads(observed[0].content) == {
+        "url": "https://example.com",
+        "formats": {"markdown": True, "html": True},
+        "sharedParams": {
+            "mainContentOnly": True,
+            "includeSelectors": ["main"],
+            "excludeSelectors": ["nav"],
+        },
+        "markdownParams": {"includeLinks": False},
+    }
+    assert result["markdown"] == "body"
+    assert result["html"] == "<main>body</main>"
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_keyless_html_scrape_requests_html_only() -> None:
+    observed: list[httpx.Request] = []
+    client = _recording_client(
+        observed,
+        _unified_scrape_response(html={"requested": True, "success": True, "data": "<p>hi</p>"}),
+    )
+
+    result = ContextWebScrapeHtml(context_client=client).invoke({"url": "https://example.com"})
+
+    assert json.loads(observed[0].content) == {
+        "url": "https://example.com",
+        "formats": {"html": True},
+    }
+    assert result["html"] == "<p>hi</p>"
+    assert "markdown" not in result
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_keyless_scrape_rejects_options_that_need_a_key_without_sending() -> None:
+    observed: list[httpx.Request] = []
+    client = _recording_client(observed, {})
+    expected_message = r"needs a Context\.dev API key for country"
+
+    with pytest.raises(ContextConfigurationError, match=expected_message):
+        ContextScrape(context_client=client).invoke({"url": "https://example.com", "country": "us"})
+
+    assert observed == []
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_keyless_scrape_output_failure_raises_api_error() -> None:
+    observed: list[httpx.Request] = []
+    client = _recording_client(
+        observed,
+        _unified_scrape_response(
+            markdown={
+                "requested": True,
+                "success": False,
+                "data": None,
+                "error_code": "FETCH_FAILED",
+                "message": "The site did not respond.",
+            }
+        ),
+    )
+
+    with pytest.raises(ContextAPIError, match=r"\[FETCH_FAILED\]: The site did not respond"):
+        ContextScrape(context_client=client).invoke({"url": "https://example.com"})
+
+
+@pytest.mark.usefixtures("no_api_key")
+def test_keyless_errors_from_the_api_are_surfaced() -> None:
+    observed: list[httpx.Request] = []
+    client = _recording_client(
+        observed,
+        {"message": "Keyless requests cannot use numResults.", "error_code": "NOT_FOUND"},
+        status_code=401,
+    )
+
+    with pytest.raises(ContextAPIError, match="Keyless requests cannot use numResults"):
+        ContextSearch(context_client=client).invoke({"query": "Context.dev", "numResults": 20})
+
+
+@pytest.mark.usefixtures("no_api_key")
+async def test_keyless_async_scrape() -> None:
+    observed: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request)
+        return httpx.Response(
+            200,
+            json=_unified_scrape_response(
+                markdown={"requested": True, "success": True, "data": "async"}
+            ),
+        )
+
+    client = ContextClient.create(
+        api_base="https://example.test/v1",
+        async_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    result = await ContextScrape(context_client=client).ainvoke({"url": "https://example.com"})
+
+    assert result["markdown"] == "async"
+    assert "Authorization" not in observed[0].headers
 
 
 def test_api_key_and_base_can_come_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CONTEXT_DEV_API_KEY", raising=False)
     monkeypatch.setenv("CONTEXT_API_KEY", "environment-key")
     monkeypatch.setenv("CONTEXT_API_BASE", "https://environment.test/v1/")
 
@@ -495,6 +720,33 @@ def test_api_key_and_base_can_come_from_environment(monkeypatch: pytest.MonkeyPa
     assert isinstance(client.api_key, SecretStr)
     assert client.api_key.get_secret_value() == "environment-key"
     assert client.api_base == "https://environment.test/v1"
+
+
+def test_context_dev_api_key_is_preferred(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONTEXT_DEV_API_KEY", "context-dev-key")
+    monkeypatch.setenv("CONTEXT_API_KEY", "legacy-key")
+    observed: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request)
+        return httpx.Response(200, json={"results": []})
+
+    client = ContextClient.create(
+        api_base="https://example.test/v1",
+        sync_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    ContextSearch(context_client=client).invoke({"query": "Context.dev"})
+
+    assert observed[0].headers["Authorization"] == "Bearer context-dev-key"
+
+
+def test_explicit_api_key_beats_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONTEXT_DEV_API_KEY", "environment-key")
+
+    client = ContextClient.create(api_key="explicit-key")
+
+    assert client.api_key is not None
+    assert client.api_key.get_secret_value() == "explicit-key"
 
 
 def test_invalid_api_base_is_rejected() -> None:

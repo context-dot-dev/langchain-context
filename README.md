@@ -15,11 +15,38 @@ brand intelligence, website monitoring, screenshots, and asynchronous batch jobs
 pip install -U langchain-context
 ```
 
-Get an API key from [context.dev](https://www.context.dev) and set it as the
-`CONTEXT_API_KEY` environment variable, or pass `api_key=...` to any tool or toolkit.
+## Try without an API key
+
+Web search and web scrape work without an API key, so an agent can make its first call
+with no account, signup, or key:
+
+```python
+from langchain_context import ContextScrape, ContextSearch
+
+results = ContextSearch().invoke({"query": "latest Next.js release"})
+page = ContextScrape().invoke({"url": "https://example.com"})
+```
+
+With no key configured, `ContextSearch`, `ContextScrape`, and `ContextWebScrapeHtml` send
+requests without an `Authorization` header. Keyless requests cover the basic options:
+search returns result URLs, titles, and descriptions, and scrape returns a page's Markdown
+or HTML. Options such as Markdown content in search results, highlights, screenshots,
+browser actions, custom headers, and country targeting need a key. Keyless requests are rate
+limited and never billed, and the limits can change. If one is refused, the error says why.
+
+Every other tool raises `ContextConfigurationError` until a key is set. For production
+code, anything beyond basic search and scrape, or higher volume,
+[create a free account](https://www.context.dev/signup) and use an API key. Agents can get
+one through the [agent signup flow](https://www.context.dev/auth.md).
+
+## API key
+
+Set your API key as the `CONTEXT_DEV_API_KEY` environment variable, or pass `api_key=...`
+to any tool or toolkit. `CONTEXT_API_KEY` is still read when `CONTEXT_DEV_API_KEY` is not
+set.
 
 ```bash
-export CONTEXT_API_KEY="your-api-key"
+export CONTEXT_DEV_API_KEY="your-api-key"
 ```
 
 ## Tools

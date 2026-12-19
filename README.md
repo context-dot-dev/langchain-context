@@ -1,8 +1,23 @@
 # [![Context.dev LangChain Tools](https://raw.githubusercontent.com/context-dot-dev/langchain-context/main/docs/assets/context-dev-langchain.png)](https://www.context.dev/)
 
-[![CI](https://github.com/context-dot-dev/langchain-context/actions/workflows/test.yml/badge.svg)](https://github.com/context-dot-dev/langchain-context/actions/workflows/test.yml)
-[![Python](https://img.shields.io/badge/python-3.10--3.14-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-blue)](https://opensource.org/licenses/MIT)
+[![CI](https://shieldcn.dev/github/ci/context-dot-dev/langchain-context.svg?workflow=test.yml&branch=main&size=xs&variant=secondary)](https://github.com/context-dot-dev/langchain-context/actions/workflows/test.yml)
+[![Python](https://shieldcn.dev/badge/python-3.10--3.14.svg?size=xs&variant=secondary)](https://www.python.org/)
+[![License](https://shieldcn.dev/badge/license-MIT.svg?size=xs&variant=secondary)](https://opensource.org/licenses/MIT)
+
+<p>
+  <a href="https://link.context.dev/xgh"><picture>
+    <source media="(max-width: 500px)" srcset="https://shieldcn.dev/badge/Follow_us_on_X-000000.svg?size=xs&amp;fontSize=10&amp;padX=3&amp;iconSize=10&amp;gap=2&amp;logoColor=fff&amp;logo=x">
+    <img alt="Follow us on X" src="https://shieldcn.dev/badge/Follow_us_on_X-000000.svg?size=xs&amp;logoColor=fff&amp;logo=x">
+  </picture></a>
+  <a href="https://link.context.dev/linkedingh"><picture>
+    <source media="(max-width: 500px)" srcset="https://shieldcn.dev/badge/Follow_us_on_LinkedIn-0A66C2.svg?size=xs&amp;fontSize=10&amp;padX=3&amp;iconSize=10&amp;gap=2&amp;logoColor=fff&amp;logo=ri:FaLinkedin">
+    <img alt="Follow us on LinkedIn" src="https://shieldcn.dev/badge/Follow_us_on_LinkedIn-0A66C2.svg?size=xs&amp;logoColor=fff&amp;logo=ri:FaLinkedin">
+  </picture></a>
+  <a href="https://link.context.dev/contextgh"><picture>
+    <source media="(max-width: 500px)" srcset="https://shieldcn.dev/badge/Go_to_Context.dev-2563EB.svg?size=xs&amp;fontSize=10&amp;padX=3&amp;iconSize=10&amp;gap=2&amp;logoColor=fff&amp;logo=data:image/svg%2Bxml;base64%2CPHN2ZyB2aWV3Qm94PSIwIDAgNzcyLjMyIDUzMS4yIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yODcuNTYsMEg3NDUuMjZBMjcuMDYsMjcuMDYsMCwwLDEsNzcyLjMyLDI3LjA2VjQ4NC43N0EyNy4wNiwyNy4wNiwwLDAsMSw3NDUuMjYsNTExLjgzSDI4NC41MUEyNC4wMSwyNC4wMSwwLDAsMSwyNjAuNSw0ODcuODJWMjcuMDZBMjcuMDYsMjcuMDYsMCwwLDEsMjg3LjU2LDBaTTI2MC41LDM1OC4yOGExNTMuNTUsMTUzLjU1LDAsMSwwLDMwNy4xLDBhMTUzLjU1LDE1My41NSwwLDEsMCwtMzA3LjEsMFoiLz48Y2lyY2xlIGN4PSIxNTMuNTUiIGN5PSIzNzcuNjQiIHI9IjE1My41NSIvPjwvc3ZnPg%3D%3D">
+    <img alt="Go to Context.dev" src="https://shieldcn.dev/badge/Go_to_Context.dev-2563EB.svg?size=xs&amp;logoColor=fff&amp;logo=data:image/svg%2Bxml;base64%2CPHN2ZyB2aWV3Qm94PSIwIDAgNzcyLjMyIDUzMS4yIj48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yODcuNTYsMEg3NDUuMjZBMjcuMDYsMjcuMDYsMCwwLDEsNzcyLjMyLDI3LjA2VjQ4NC43N0EyNy4wNiwyNy4wNiwwLDAsMSw3NDUuMjYsNTExLjgzSDI4NC41MUEyNC4wMSwyNC4wMSwwLDAsMSwyNjAuNSw0ODcuODJWMjcuMDZBMjcuMDYsMjcuMDYsMCwwLDEsMjg3LjU2LDBaTTI2MC41LDM1OC4yOGExNTMuNTUsMTUzLjU1LDAsMSwwLDMwNy4xLDBhMTUzLjU1LDE1My41NSwwLDEsMCwtMzA3LjEsMFoiLz48Y2lyY2xlIGN4PSIxNTMuNTUiIGN5PSIzNzcuNjQiIHI9IjE1My41NSIvPjwvc3ZnPg%3D%3D">
+  </picture></a>
+</p>
 
 This package contains the LangChain integration for [Context.dev](https://www.context.dev),
 an API for turning the live web into reliable data for AI applications. It gives agents

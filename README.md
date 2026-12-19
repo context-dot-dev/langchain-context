@@ -1,4 +1,4 @@
-# langchain-context
+# [![Context.dev LangChain Tools](https://raw.githubusercontent.com/context-dot-dev/langchain-context/main/docs/assets/context-dev-langchain.png)](https://www.context.dev/)
 
 [![CI](https://github.com/context-dot-dev/langchain-context/actions/workflows/test.yml/badge.svg)](https://github.com/context-dot-dev/langchain-context/actions/workflows/test.yml)
 [![Python](https://img.shields.io/badge/python-3.10--3.14-blue)](https://www.python.org/)

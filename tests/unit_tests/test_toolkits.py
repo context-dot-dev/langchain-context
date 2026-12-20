@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import httpx
+import pytest
+
 from langchain_context import (
     ContextBatchToolkit,
     ContextBrandToolkit,
+    ContextConfigurationError,
     ContextMonitorToolkit,
     ContextToolkit,
     ContextWebToolkit,
 )
+from langchain_context._client import ContextClient
 from langchain_context._spec import endpoint_registry
 
 
@@ -65,3 +70,75 @@ def test_combined_toolkit_can_select_groups_without_duplicates() -> None:
 
     assert len(toolkit.get_tools()) == 14
     assert len(_endpoint_names(toolkit)) == 14
+
+
+def test_toolkit_blocks_browser_actions_at_runtime() -> None:
+    observed: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    client = ContextClient.create(
+        api_key="secret",
+        api_base="https://example.test/v1",
+        sync_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    action_tools = [
+        tool
+        for tool in ContextWebToolkit(context_client=client).get_tools()
+        if tool.endpoint_name in {"web-scrape-html", "web-scrape-markdown", "web-scrape-images"}
+    ]
+    assert len(action_tools) == 3
+
+    for tool in action_tools:
+        with pytest.raises(ContextConfigurationError):
+            tool.invoke(
+                {
+                    "url": "https://example.com",
+                    "actions": [{"do": "perform", "action": "Click button"}],
+                }
+            )
+    assert observed == []
+
+    allowed_tool = next(
+        tool
+        for tool in ContextWebToolkit(
+            context_client=client,
+            allow_browser_actions=True,
+        ).get_tools()
+        if tool.endpoint_name == "web-scrape-markdown"
+    )
+    assert allowed_tool.invoke(
+        {"url": "https://example.com", "actions": [{"do": "wait", "timeMs": 500}]}
+    ) == {"ok": True}
+    assert len(observed) == 1
+    assert any(key.startswith("actions") for key in observed[0].url.params)
+
+
+async def test_toolkit_blocks_browser_actions_at_runtime_async() -> None:
+    observed: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    client = ContextClient.create(
+        api_key="secret",
+        api_base="https://example.test/v1",
+        async_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    tool = next(
+        t
+        for t in ContextToolkit(context_client=client).get_tools()
+        if t.endpoint_name == "web-scrape-markdown"
+    )
+
+    with pytest.raises(ContextConfigurationError):
+        await tool.ainvoke(
+            {
+                "url": "https://example.com",
+                "actions": [{"do": "perform", "action": "Click button"}],
+            }
+        )
+    assert observed == []

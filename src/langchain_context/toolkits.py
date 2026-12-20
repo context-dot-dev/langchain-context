@@ -88,6 +88,7 @@ class _ContextToolkitBase(BaseToolkit):
         metadata.update({"read_only": True, "destructive": False, "browser_actions": False})
         return tool_type(
             **kwargs,
+            allow_browser_actions=False,
             args_schema=args_schema,
             metadata=metadata,
             description=(

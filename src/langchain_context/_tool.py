@@ -6,7 +6,11 @@ from langchain_core.callbacks import AsyncCallbackManagerForToolRun, CallbackMan
 from langchain_core.tools import BaseTool
 from pydantic import ConfigDict, Field, SecretStr
 
-from langchain_context._client import DEFAULT_TIMEOUT_SECONDS, ContextClient
+from langchain_context._client import (
+    DEFAULT_TIMEOUT_SECONDS,
+    ContextClient,
+    ContextConfigurationError,
+)
 from langchain_context._spec import endpoint_spec, tool_input_schema
 
 TOOL_NAME_REPLACEMENTS = {
@@ -47,6 +51,13 @@ class ContextEndpointTool(BaseTool):
     api_base: str | None = Field(default=None, exclude=True)
     timeout: float = Field(default=DEFAULT_TIMEOUT_SECONDS, gt=0, exclude=True)
     context_client: ContextClient | None = Field(default=None, exclude=True, repr=False)
+    allow_browser_actions: bool = Field(default=True, exclude=True)
+
+    def _validate_arguments(self, arguments: dict[str, Any]) -> None:
+        if not self.allow_browser_actions and arguments.get("actions") is not None:
+            raise ContextConfigurationError(
+                f"{self.name} does not allow browser actions when allow_browser_actions is False."
+            )
 
     def _context_client(self) -> ContextClient:
         if self.context_client is not None:
@@ -64,6 +75,7 @@ class ContextEndpointTool(BaseTool):
         **kwargs: Any,
     ) -> Any:
         del run_manager
+        self._validate_arguments(kwargs)
         return self._context_client().request(endpoint_spec(self.endpoint_name), kwargs)
 
     async def _arun(
@@ -73,6 +85,7 @@ class ContextEndpointTool(BaseTool):
         **kwargs: Any,
     ) -> Any:
         del run_manager
+        self._validate_arguments(kwargs)
         return await self._context_client().arequest(endpoint_spec(self.endpoint_name), kwargs)
 
 
